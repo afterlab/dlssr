@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-11-26
+
 ### Fixed
 
 - Windows: rendering failed with "Cannot open file ... for writing" when the output path had no
@@ -66,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it, and a GitHub Actions workflow that builds every push and publishes releases from `v*`
   tags.
 
-[Unreleased]: https://github.com/afterlab/dlssr/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/afterlab/dlssr/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/afterlab/dlssr/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/afterlab/dlssr/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/afterlab/dlssr/releases/tag/v1.0.0
