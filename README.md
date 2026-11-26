@@ -1,165 +1,119 @@
-# DLSSR
+<p align="center">
+  <img src="assets/banner.svg" alt="DLSSR: final Cycles renders through NVIDIA DLSS Ray Reconstruction" width="100%">
+</p>
 
-**DLSS Ray Reconstruction for final Cycles renders in Blender 5.3.**
+<p align="center">
+  <a href="https://github.com/afterlab/dlssr/releases/latest"><img src="https://shieldcn.dev/github/release/afterlab/dlssr.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="Latest release"></a>
+  <a href="https://github.com/afterlab/dlssr/actions/workflows/build.yml"><img src="https://shieldcn.dev/github/ci/afterlab/dlssr.svg?workflow=build.yml&font=geist-mono&split=true&size=sm&variant=default&gradient=0a0a0b,0a0a0b&labelTextColor=f2f2f2&valueColor=f2f2f2" alt="Build"></a>
+  <a href="LICENSE"><img src="https://shieldcn.dev/github/license/afterlab/dlssr.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="License"></a>
+  <img src="https://shieldcn.dev/badge/blender-5.3%2B-ffffff.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="Blender 5.3+">
+  <img src="https://shieldcn.dev/badge/GPU-NVIDIA%20RTX-ffffff.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="NVIDIA RTX">
+  <img src="https://shieldcn.dev/badge/platform-Linux%20%7C%20Windows-ffffff.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="Linux | Windows">
+</p>
 
-Blender 5.3 ships NVIDIA's DLSS denoiser, but only for the viewport. DLSSR brings it to F12:
-stills, animations and movies, with your passes, your compositor and your output settings
-working exactly as they always do. It runs on stock Blender, so you don't need a custom build.
+<p align="center">
+  <a href="docs/README.md">Documentation</a>
+  &nbsp;·&nbsp;
+  <a href="#install">Install</a>
+  &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">Changelog</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/afterlab/dlssr/releases">Releases</a>
+</p>
 
-On a test scene at 1080p, a DLSS frame took about 1.8 seconds, against 29 seconds for a clean
-Cycles render. Speed-ups depend on the scene, and single stills gain less (see
-[Good to know](#good-to-know)).
+---
+
+Blender 5.3 ships NVIDIA's DLSS Ray Reconstruction, but only for the viewport. DLSSR brings it to
+final renders: stills, animations and movies, on stock Blender. Your passes, compositor, File
+Output nodes and output settings work exactly as they do with F12, and the render runs in a
+background Blender, so your window stays free while it works.
+
+<p align="center">
+  <img src="docs/images/compare.jpg" alt="The showcase scene split down the middle: Cycles at Blender's default settings on the left, DLSSR on the right">
+</p>
+<p align="center"><sub>Same scene, frame and GPU. Left: Cycles at Blender's default settings. Right: DLSSR Balanced.
+<a href="docs/performance.md">100% crops, the full table and the method</a>.</sub></p>
+
+## Speed and quality
+
+<p align="center">
+  <img src="docs/images/speed.svg" alt="Seconds per frame on the showcase scene for Cycles defaults, Cycles at fixed samples and DLSSR, with the speed-up and the error against the Cycles defaults image">
+</p>
+
+<!-- bench:summary -->
+**Showcase scene** (1920x1080, NVIDIA GeForce RTX 4090): DLSSR Balanced takes **3.00 s** per frame, **16.6x faster** than Cycles at its defaults (49.7 s). Cycles 32 spp with OpenImageDenoise takes about as long (3.34 s) and lands **closer** to the defaults image (RMSE 0.0158 against DLSSR's 0.0337).
+<!-- /bench:summary -->
+
+DLSSR is much faster than Cycles at its default quality settings, and it gets there through the
+normal render pipeline. It is not free detail, though: DLSS smooths very fine strands such as fur,
+and refractive glass keeps a faint grain. A short Cycles render with OpenImageDenoise is a fair
+alternative, so compare both on your own shot. [Performance](docs/performance.md) has the full
+table, the crops and how to reproduce every number.
 
 ## What you get
 
 - **Clean frames in seconds.** Each frame is built from a few dozen one-sample renders that DLSS
-  accumulates, just as it does in the viewport.
-- **Your workflow, unchanged.** Passes come from View Layer → Passes. Your compositor tree runs,
-  File Output nodes write, and the sequencer applies. Files go to your output path in your
-  format, including multilayer EXR with Cryptomatte and FFmpeg movies with sound. Nothing needs
-  rewiring.
-- **Everything a normal render sees.** Particle hair, fur and grass, instances and render-only
-  visibility render exactly as they do with F12.
-- **Steady Glass & Noise.** An optional pass for animations that calms flicker by blending each
-  frame with its motion-aligned neighbours. It cut glass flicker by about a third in tests,
-  without ghosting.
-- **A render queue.** Line up scenes, cameras and frame ranges and render them in one go.
-- **Your Blender stays free.** Rendering happens in a separate background Blender. Watch the
-  progress bar, keep working, stop at any time and resume later.
+  accumulates, as it does in the viewport, with history carried from frame to frame.
+- **Your pipeline, unchanged.** Passes from View Layer → Passes, the compositor, File Output nodes,
+  the sequencer, every output format, FFmpeg with sound, colour management and stamp.
+- **A live Render Result.** The image lands in a Render Result slot called "DLSS", composited in
+  your session, so you can keep adjusting compositor nodes afterwards.
+- **Clean passes.** Denoise Passes (on by default) runs Ambient Occlusion and light passes through
+  OpenImageDenoise. Data passes are never touched.
+- **Steady Glass & Noise.** An optional temporal pass that calms glass flicker in animations.
+- **A render queue.** Scenes, view layers, frame ranges and cameras, with `{camera}` in the path.
+- **Stop and Resume.** Finished frames are kept. A command-line renderer is included too.
 
 ## Requirements
 
-- Blender 5.3 or newer, on Linux or Windows (x64)
+- Blender 5.3 or newer, Linux or Windows (x64)
 - The Cycles render engine
-- An NVIDIA RTX graphics card with driver 620 or newer, enabled under Preferences → System
-  (OptiX or CUDA)
-- Square pixels, and no more than 8192 px per side
+- An NVIDIA RTX card with driver 620 or newer, enabled in Preferences → System (OptiX or CUDA)
+- Square pixels, and between 32 and 8192 px per side
 
-## Installing
+## Install
 
-Download `dlssr-<version>.zip` from the [Releases](https://github.com/afterlab/dlssr/releases)
-page and drop it onto Blender, or use Preferences → Get Extensions → Install from Disk.
+1. Download `dlssr-<version>.zip` from [Releases](https://github.com/afterlab/dlssr/releases).
+2. In Blender, open Edit → Preferences → Get Extensions, open the menu at the top right and choose
+   **Install from Disk**. Pick the zip. (Dragging the zip onto Blender works too.)
 
-To build the zip yourself (Python 3.11 or newer):
+## Quick start
 
-```
-python scripts/build.py --blender /path/to/blender
-```
+1. Set the render engine to Cycles and open **Properties → Render → DLSSR**.
+2. Pick a **Quality**: Draft, Balanced or High.
+3. Press **Render Image** or **Render Animation**. Stills appear in Render Result, slot "DLSS".
+   Animations are written to your output path, in your format.
 
-This uses Blender's own extension builder, writes `dist/dlssr-<version>.zip`, and installs it
-into a throw-away Blender profile to check it loads.
+## Documentation
 
-## Rendering
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md) | Install, set up the GPU, first still and first animation |
+| [Rendering](docs/rendering.md) | Stills, animations, quality presets, the Render Result, Stop and Resume |
+| [Passes and compositing](docs/passes-and-compositing.md) | View layer passes, compositor, File Output, Denoise Passes, light passes |
+| [Steady Glass & Noise](docs/steady-glass.md) | Calming flicker on glass and noise in animations |
+| [Render queue](docs/queue.md) | Several scenes, ranges and cameras in one go |
+| [Command line](docs/command-line.md) | Rendering without the interface, every flag |
+| [Performance](docs/performance.md) | Benchmark method, full results, how to reproduce them |
+| [How it works](docs/how-it-works.md) | What happens between the button and the file |
+| [Troubleshooting](docs/troubleshooting.md) | Errors, missing files, disk space, Windows notes |
+| [Development](docs/development.md) | Tests, building the zip, CI and releases |
 
-Open **Properties → Render → DLSSR**.
+## Limitations
 
-1. Pick a **Quality**: Draft (16 subframes), Balanced (48) or High (128). Custom lets you set
-   the count yourself.
-2. Press **Render Image** or **Render Animation**.
-
-Set everything else where you always do. Passes live in View Layer → Passes, the output path
-and format in Output Properties, and post-processing in the Compositor. DLSSR's Passes panel
-shows what will be rendered for each view layer.
-
-The finished image appears in **Render Result**, in a slot called "DLSS". It has been through
-your compositor in this Blender session, so you can keep adjusting nodes afterwards as you would
-after F12. If Render Display Type is set to "Keep User Interface", DLSSR opens no new window: it
-uses an open Image Editor, or else takes over the 3D Viewport (press Esc to go back).
-
-**Stop** keeps every finished frame, and **Resume** picks up where it left off, using the file as
-it was when you started. Starting a new render always begins from scratch, so later edits never
-mix with old frames.
-
-### The queue
-
-Add jobs under DLSSR → Queue. Each job can render a different scene, view layer, frame range or
-output path. It can use the scene camera, one chosen camera, or every camera in turn. Put
-`{camera}` in the output path to give each camera its own files.
-
-### From the command line
-
-The same renderer works without the interface:
-
-```
-# Linux
-blender -b shot.blend --python worker/runner.py -- --frames 1-120 --subframes 48 --steady
-
-# Windows
-blender.exe -b shot.blend --python worker\runner.py -- --frames 1-120 --subframes 48 --steady
-```
-
-The other options are `--scene`, `--view-layer`, `--out` (defaults to the scene's output
-path), `--pass-samples`, `--device-type` (OPTIX or CUDA) and `--work` (folder for working
-files).
-
-## Good to know
-
-- **Light passes cost a full render.** Diffuse, Glossy and Transmission Direct/Indirect, Volume,
-  Shadow Catcher and light groups need real light bounces. If a view layer has any of them on,
-  its passes are rendered at the scene's own samples and bounces. They come out correct, but
-  that layer loses most of the DLSS speed-up. The Passes panel lists them in red. All other
-  passes (Depth, Mist, Normal, Position, UV, Vector, indexes, Cryptomatte, colour passes, AO,
-  Emission, Environment, AOVs) are cheap.
-- **AO and light passes are denoised.** Cycles only denoises the main image, so Ambient
-  Occlusion and light passes come out grainy, and a comp that multiplies AO into the picture
-  brings that grain back. With **Denoise Passes** on (the default), DLSSR runs them through
-  Blender's own Denoise node (OpenImageDenoise), guided by Cycles' albedo and normal. Data passes
-  (Depth, Normal, Vector, Position, UV, indexes, Cryptomatte) and AOVs are never changed. Turn it
-  off in the Passes panel to get the passes exactly as rendered.
-- **Glass can stay a little grainy.** DLSS settles on a fixed pattern in refractive glass, and
-  more subframes won't remove it. Steady Glass helps in animations. For a glass-heavy still, an
-  ordinary render with OpenImageDenoise may look better.
-- **No motion blur.** DLSS frames are rendered without it. Save the Vector pass and add blur in
-  the compositor.
-- **Stills have a fixed start-up cost.** Saving a snapshot, loading the scene and preparing the
-  GPU take a few seconds per render. A quick still can take about as long as F12. Animations
-  pay this once per job.
-- **Keep your DLSS image when you press F12.** F12 renders into the Render Result slot you're
-  looking at, so switch away from the "DLSS" slot first.
-- **Working files take space.** Intermediate frames are kept so renders can resume. For an
-  animation they live in a `.dlssr` folder next to your output; for a still, in Blender's temp
-  folder. Expect tens of megabytes per frame at 2K with several passes, and delete the folder
-  once you're happy with the result.
-- **Movies resume by re-encoding.** Finished DLSS frames are reused, but the movie file itself is
-  written again from the start.
-
-## How it works
-
-Cycles in 5.3 treats DLSS as a viewport denoiser: it resets after every sample, which is useless
-for a single F12 render. With Persistent Data on, though, one DLSS instance survives from one
-render to the next. DLSSR uses that: it renders each frame as many one-sample renders in a row
-and lets DLSS accumulate them, carrying history from frame to frame and resetting at camera
-cuts.
-
-Passes come from a second, short render, because most passes only need the first surface a ray
-hits. Then a small render engine hands the DLSS image and the passes to Blender as an ordinary
-render result. From there it's Blender's own pipeline: compositor, file output, colour
-management, stamp and encoding.
-
-## Development
-
-The tests run headless and build their own scenes:
-
-```
-blender -b --factory-startup --python tests/scenes.py -- /tmp/dlssr-scenes
-blender -b /tmp/dlssr-scenes/moving.blend --python tests/e2e.py -- /tmp/dlssr-out comp
-```
-
-`tests/e2e.py` covers `comp`, `multilayer`, `light`, `movie`, `steady`, `scene2` and `still`.
-
-### Releasing
-
-Every push and pull request is built and install-tested on GitHub Actions. To ship a release, set
-`version` in `blender_manifest.toml`, then push a matching tag:
-
-```
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-The workflow builds the zip, checks that the tag matches the manifest, and publishes a GitHub
-Release with the zip attached.
+- **Glass keeps a little grain.** More subframes won't remove it. Steady Glass helps in animations.
+  [More](docs/steady-glass.md)
+- **Very fine hair and fur get smoothed.** DLSS softens single strands.
+  [More](docs/performance.md#what-the-numbers-mean)
+- **No motion blur.** Save the Vector pass and add blur in the compositor.
+  [More](docs/rendering.md#motion-blur)
+- **Light passes cost a full render.** Diffuse, Glossy, Transmission, Volume, Shadow Catcher and
+  light groups render at the scene's own samples. [More](docs/passes-and-compositing.md#light-passes-cost-a-full-render)
+- **Stills have a start-up cost.** Snapshotting the file and starting the background Blender takes
+  a few seconds, so a quick still can take about as long as F12. [More](docs/rendering.md#stills)
 
 ## License
 
-GPL-3.0-or-later.
+DLSSR is free software under the [GNU General Public License v3.0 or later](LICENSE).
+NVIDIA and DLSS are trademarks of NVIDIA Corporation. DLSSR is not made or endorsed by NVIDIA or
+the Blender Foundation.
