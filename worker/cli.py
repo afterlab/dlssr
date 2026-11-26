@@ -69,6 +69,11 @@ def main(argv):
         return 1
 
 
+def _abs(path):
+    from .paths import native_abs
+    return native_abs(path, os.path.dirname(bpy.data.filepath), bpy.app.binary_path)
+
+
 def spec_from_args(args):
     scene = bpy.data.scenes[args.scene] if args.scene else bpy.context.scene
     r = scene.render
@@ -77,9 +82,9 @@ def spec_from_args(args):
         "kind": "animation", "label": scene.name, "scene": scene.name,
         "view_layer": args.view_layer or scene.view_layers[0].name, "camera": None,
         "frames": parse_frames(args.frames, scene), "frame_step": scene.frame_step,
-        "subframes": args.subframes, "guides": args.guides, "output": bpy.path.abspath(out),
+        "subframes": args.subframes, "guides": args.guides, "output": _abs(out),
         "pass_samples": args.pass_samples, "ao_samples": 32, "denoise_passes": not args.no_denoise_passes,
         "steady": args.steady, "steady_strength": 1.0, "overwrite": r.use_overwrite,
-        "work_root": args.work or os.path.join(os.path.dirname(bpy.path.abspath(out)) or ".", ".dlssr"),
+        "work_root": _abs(args.work) if args.work else os.path.join(os.path.dirname(_abs(out)), ".dlssr"),
         "device_type": args.device_type, "device_ids": None,
     }

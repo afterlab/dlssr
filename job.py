@@ -17,6 +17,8 @@ import time
 
 import bpy
 
+from .worker.paths import native_abs
+
 from . import props
 
 WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "worker", "runner.py")
@@ -44,12 +46,16 @@ def _devices(context):
     return dtype, ids
 
 
+def _abs(path):
+    return native_abs(path, os.path.dirname(bpy.data.filepath), bpy.app.binary_path)
+
+
 def _work_root(scene, settings, kind, output):
     if settings.work_dir:
-        return bpy.path.abspath(settings.work_dir)
+        return _abs(settings.work_dir)
     if kind == "animation" and output:
         return os.path.join(os.path.dirname(output) or ".", ".dlssr")
-    return os.path.join(bpy.app.tempdir or tempfile.gettempdir(), "dlssr")
+    return os.path.join(_abs(bpy.app.tempdir or tempfile.gettempdir()), "dlssr")
 
 
 def build_job(context, scene, *, kind, view_layer=None, camera=None, frames=None, output=None,
@@ -81,7 +87,7 @@ def build_job(context, scene, *, kind, view_layer=None, camera=None, frames=None
         output = output or r.filepath
         if not output:
             raise JobError("Set an output path (Output Properties > Output)")
-        output = bpy.path.abspath(output).replace("{camera}", bpy.path.clean_name(cam.name))
+        output = _abs(output).replace("{camera}", bpy.path.clean_name(cam.name))
         if r.image_settings.media_type == "VIDEO" and frames != list(
                 range(frames[0], frames[-1] + 1, scene.frame_step)):
             raise JobError("Movie output needs an evenly spaced frame range")

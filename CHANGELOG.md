@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: rendering failed with "Cannot open file ... for writing" when the output path had no
+  drive letter (Blender's default `/tmp/`). Every path is now resolved to a full path up front,
+  the same way F12 resolves it (a driveless path goes on the drive Blender runs from).
+
 ## [1.1.0] - 2026-11-26
 
 ### Added
