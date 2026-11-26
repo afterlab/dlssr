@@ -1,0 +1,31 @@
+schema_version = "1.0.0"
+
+id = "dlssr"
+version = "1.0.0"
+name = "DLSSR"
+tagline = "Final Cycles renders through NVIDIA DLSS, with passes"
+maintainer = "Afterlab"
+type = "add-on"
+website = "https://github.com/afterlab/dlssr"
+
+blender_version_min = "5.3.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Render"]
+platforms = ["linux-x64", "windows-x64"]
+
+[permissions]
+files = "Writes rendered frames, passes and intermediate files"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "*.pyc",
+  "*.blend1",
+  "/.git/",
+  "/.github/",
+  "/.gitignore",
+  "/tests/",
+  "/scripts/",
+  "/dist/",
+]

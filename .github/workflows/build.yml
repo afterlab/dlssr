@@ -1,0 +1,96 @@
+name: Build
+
+# Every push and pull request: build the extension zip with Blender's own builder and prove it
+# installs and registers. A tag like v1.0.0 also publishes that zip as a GitHub Release.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BLENDER_VERSION: "5.3.0"
+  BLENDER_SERIES: "5.3"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Check Python syntax
+        run: python -m compileall -q . -x '/(\.git|dist)/'
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: ~/blender
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://download.blender.org/release/Blender${BLENDER_SERIES}"
+          file="blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          curl -fsSL -o "$file" "$base/$file"
+          curl -fsSL -o blender.sha256 "$base/blender-${BLENDER_VERSION}.sha256"
+          grep " $file\$" blender.sha256 | sha256sum -c -
+          mkdir -p ~/blender
+          tar -xJf "$file" -C ~/blender --strip-components=1
+
+      - name: Install Blender's runtime libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxkbcommon0 libxkbcommon-x11-0 libsm6 libxrender1 \
+            libxxf86vm1 libxfixes3 libxext6 libx11-6 libgl1 libegl1 libwayland-client0
+
+      - name: Build and install-test the extension
+        id: build
+        run: python scripts/build.py --blender ~/blender/blender
+
+      - name: Release tag must match the manifest version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if [ "${GITHUB_REF_NAME}" != "v${{ steps.build.outputs.version }}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match blender_manifest.toml version ${{ steps.build.outputs.version }}"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dlssr-${{ steps.build.outputs.version }}
+          path: ${{ steps.build.outputs.zip }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dlssr-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/*.zip \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "DLSSR ${{ needs.build.outputs.version }}" \
+            --generate-notes
