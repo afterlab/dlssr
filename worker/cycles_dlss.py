@@ -39,6 +39,24 @@ def enable_dlss_denoiser_enum():
     cls._dlssr_patched = True
 
 
+def disable_dlss_denoiser_enum():
+    """Put Cycles' own denoiser property back (the open session, after a DLSSR render)."""
+    from cycles import properties as cprops
+
+    cls = type(bpy.context.scene.cycles)
+    if not getattr(cls, "_dlssr_patched", False):
+        return
+    cls.denoiser = bpy.props.EnumProperty(
+        name="Denoiser",
+        description="Denoise the image with the selected denoiser. "
+        "For denoising the image after rendering",
+        items=cprops.enum_denoiser,
+        default=4,
+        update=cprops.update_render_passes,
+    )
+    cls._dlssr_patched = False
+
+
 def configure_devices(device_type, device_ids):
     """Select the compute backend and the exact devices the GUI session had enabled."""
     prefs = bpy.context.preferences.addons["cycles"].preferences
@@ -68,16 +86,22 @@ class Settings:
         self._saved = []
 
     def set(self, obj, **values):
+        # Record every original first: some settings change others (switching the file format
+        # to EXR changes the colour depth), so reading them one by one would record the wrong value.
+        self._saved.extend((obj, attr, getattr(obj, attr)) for attr in values)
         for attr, value in values.items():
-            self._saved.append((obj, attr, getattr(obj, attr)))
             setattr(obj, attr, value)
 
     def restore(self):
-        for obj, attr, value in reversed(self._saved):
-            try:
-                setattr(obj, attr, value)
-            except (AttributeError, TypeError, ValueError):
-                pass
+        # Twice: a value that is only valid once another is back (an 8-bit depth needs the PNG
+        # format first) is rejected on the first pass and lands on the second.
+        for _pass in range(2):
+            for obj, attr, value in reversed(self._saved):
+                try:
+                    if getattr(obj, attr) != value:
+                        setattr(obj, attr, value)
+                except (AttributeError, TypeError, ValueError, ReferenceError):
+                    pass
         self._saved.clear()
 
 

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Render In (Advanced): **This Session** (new default) renders in the open Blender, like F12, on
+  the data that is already loaded: no second copy of the file in memory and no load time. The
+  interface stays live between subframes; Esc or Stop ends the render, and Undo, saving, opening
+  files and Auto Save wait until it is done (doing one of them from a menu stops the render
+  first, with every setting put back). **Background** keeps the previous behaviour.
+- "Preparing the scene" status while the first render syncs a heavy scene, instead of 0%.
+
+### Fixed
+
+- Settings that change other settings (the output format and its colour depth) were restored in
+  the wrong order: 8-bit PNG output could come out as 16-bit.
+
 ## [1.1.1] - 2026-11-26
 
 ### Fixed

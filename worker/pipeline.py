@@ -202,47 +202,70 @@ def _resolve_relative_outputs(blend_dir):
 
 
 def run(spec):
-    if spec.get("blend_dir"):
-        _resolve_relative_outputs(spec["blend_dir"])
-    cycles_dlss.configure_devices(spec["device_type"], spec.get("device_ids"))
-    if not cycles_dlss.dlss_supported():
-        raise RuntimeError("No enabled GPU supports DLSS (RTX + NVIDIA driver 620 or newer needed)")
-    scene = bpy.data.scenes[spec["scene"]]
-    if spec.get("output"):
-        scene.render.filepath = spec["output"]
-    if spec.get("camera"):
-        scene.camera = bpy.data.objects[spec["camera"]]
-        for m in scene.timeline_markers:  # a fixed camera must not follow camera markers
-            m.camera = None
-    job = Job(spec)
-    job.check_manifest()
-
-    todo = list(job.frames)
-    if job.kind == "animation" and not job.is_movie and not spec.get("overwrite", True):
-        todo = [f for f in job.frames if not os.path.exists(job.final_path(f))]
-    emit("start", label=spec.get("label"), frames=len(job.frames), todo=len(todo),
-         skipped=len(job.frames) - len(todo), stages=job.stages, work=job.work,
-         targets=[list(t.key) for t in job.targets],
-         light_passes={f"{t.scene.name}/{t.view_layer.name}": t.light_passes
-                       for t in job.targets if t.light_passes})
-
-    if todo:
-        _dlss_stage(job, todo)
-        if "passes" in job.stages:
-            _passes_stage(job, todo)
-        if "denoise" in job.stages:
-            _denoise_stage(job, todo)
-        if job.steady:
-            from . import steady
-            steady.run(job, todo)
-        if job.kind == "animation":
-            from . import output
-            output.run(job, todo)
-    last = job.frames[-1]
-    emit("done", final=None if job.kind == "still" else
-         (bpy.path.abspath(scene.render.filepath) if job.is_movie else job.final_path(last)),
-         display=job.display(last))
+    """Worker entry: the whole job, straight through."""
+    for _ in steps(spec):
+        pass
     return 0
+
+
+def steps(spec, in_session=False):
+    """The job as a generator. Each `yield` follows one short piece of work (a subframe, one passes
+    frame, ...). The worker runs it straight through; in the open session the add-on runs one
+    piece per timer tick, so the interface stays responsive. Closing the generator (Stop) restores
+    every setting it changed."""
+    scene = bpy.data.scenes[spec["scene"]]
+    keep = cycles_dlss.Settings()
+    frame0 = scene.frame_current
+    try:
+        if not in_session:
+            if spec.get("blend_dir"):
+                _resolve_relative_outputs(spec["blend_dir"])
+            cycles_dlss.configure_devices(spec["device_type"], spec.get("device_ids"))
+        if not cycles_dlss.dlss_supported():
+            raise RuntimeError("No enabled GPU supports DLSS (RTX + NVIDIA driver 620 or newer needed)")
+        if spec.get("output"):
+            keep.set(scene.render, filepath=spec["output"])
+        if spec.get("camera"):
+            keep.set(scene, camera=bpy.data.objects[spec["camera"]])
+            for m in scene.timeline_markers:  # a fixed camera must not follow camera markers
+                if m.camera is not None:
+                    keep.set(m, camera=None)
+        job = Job(spec)
+        job.fine = in_session
+        job.check_manifest()
+
+        todo = list(job.frames)
+        if job.kind == "animation" and not job.is_movie and not spec.get("overwrite", True):
+            todo = [f for f in job.frames if not os.path.exists(job.final_path(f))]
+        emit("start", label=spec.get("label"), frames=len(job.frames), todo=len(todo),
+             skipped=len(job.frames) - len(todo), stages=job.stages, work=job.work,
+             targets=[list(t.key) for t in job.targets],
+             light_passes={f"{t.scene.name}/{t.view_layer.name}": t.light_passes
+                           for t in job.targets if t.light_passes})
+        yield
+
+        if todo:
+            yield from _dlss_stage(job, todo)
+            if "passes" in job.stages:
+                yield from _passes_stage(job, todo)
+            if "denoise" in job.stages:
+                yield from _denoise_stage(job, todo)
+            if job.steady:
+                from . import steady
+                yield from steady.steps(job, todo)
+            if job.kind == "animation":
+                from . import output
+                yield from output.steps(job, todo)
+        last = job.frames[-1]
+        emit("done", final=None if job.kind == "still" else
+             (bpy.path.abspath(scene.render.filepath) if job.is_movie else job.final_path(last)),
+             display=job.display(last))
+    finally:
+        keep.restore()
+        if in_session:
+            if scene.frame_current != frame0:
+                scene.frame_set(frame0)
+            cycles_dlss.disable_dlss_denoiser_enum()
 
 
 def _dlss_stage(job, frames):
@@ -269,7 +292,7 @@ def _dlss_stage(job, frames):
                     if job.kind != "still" and warm >= t.scene.frame_start:
                         # Prime DLSS history with the previous frame so the first saved frame is
                         # as clean as the rest.
-                        sweep.render_frame(warm, None)
+                        yield from sweep.frame_steps(warm, None)
 
                 def on_sub(n, of, f=f, i=idx):
                     now = time.monotonic()
@@ -278,7 +301,7 @@ def _dlss_stage(job, frames):
                         emit("subframe", stage="dlss", stages=job.stages, frame=f, index=i,
                              count=len(work), n=n, of=of, sub=n / of)
 
-                tm = sweep.render_frame(f, t.dlss_path(f), on_subframe=on_sub)
+                tm = yield from sweep.frame_steps(f, t.dlss_path(f), on_subframe=on_sub)
                 emit("frame", stage="dlss", stages=job.stages, frame=f, index=idx, count=len(work),
                      eta=eta.tick(), layer=t.view_layer.name, **tm)
                 prev = f
@@ -312,6 +335,7 @@ def _passes_stage(job, frames):
                 sweep.render_frame(f, t.passes_path(f))
                 emit("frame", stage="passes", stages=job.stages, frame=f, index=idx, count=len(work),
                      eta=eta.tick(), layer=t.view_layer.name, total_s=round(time.monotonic() - t0, 3))
+                yield
         finally:
             sweep.restore()
 
@@ -334,6 +358,7 @@ def _denoise_stage(job, frames):
                 dn.run(t.passes_path(f), t.denoised_path(f))
                 emit("frame", stage="denoise", stages=job.stages, frame=f, index=idx,
                      count=len(work), eta=eta.tick(), layer=t.view_layer.name)
+                yield
         finally:
             dn.close()
 

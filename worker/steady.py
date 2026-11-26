@@ -72,6 +72,11 @@ class _Cache:
 
 
 def run(job, frames):
+    for _ in steps(job, frames):
+        pass
+
+
+def steps(job, frames):
     strength = float(job.spec.get("steady_strength", 1.0))
     step = job.spec.get("frame_step", 1)
     work = [(t, f) for t in job.targets for f in frames if not os.path.exists(t.steady_path(f))]
@@ -90,6 +95,7 @@ def run(job, frames):
             el = time.monotonic() - t0
             emit("frame", stage="steady", stages=job.stages, frame=f, index=idx, count=len(work),
                  eta=el / idx * (len(work) - idx), layer=t.view_layer.name)
+            yield
 
 
 def _blend(cache, f, avail, step, strength):

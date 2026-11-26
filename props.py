@@ -42,6 +42,14 @@ DLSSR_Settings = type("DLSSR_Settings", (bpy.types.PropertyGroup,), {"__annotati
                            description="Blend each frame with its motion-aligned neighbours to calm "
                                        "flicker on glass and noise (animations)"),
     "steady_strength": FloatProperty(name="Strength", min=0.0, max=1.0, default=1.0, subtype="FACTOR"),
+    "render_in": EnumProperty(name="Render In", default="SESSION", items=[
+        ("SESSION", "This Session",
+         "Render in this Blender, like F12: no second copy of the file in memory and no load "
+         "time. Undo, saving and opening files are paused while it renders (Esc stops)"),
+        ("BACKGROUND", "Background",
+         "Render in a separate background Blender so this one stays fully usable. Loads the file "
+         "a second time: needs memory for two copies of the scene"),
+    ]),
     "work_dir": StringProperty(name="Work Folder", subtype="DIR_PATH", default="",
                                description="Intermediate frames. Empty: a .dlssr folder next to the "
                                            "output (animations) or Blender's temp folder (stills)"),

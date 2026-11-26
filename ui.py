@@ -48,6 +48,8 @@ class RENDER_PT_dlssr(DLSSRPanel, bpy.types.Panel):
                 row = box.row(align=True)
                 row.label(text=rt.label, icon="RENDER_RESULT")
                 row.operator("dlssr.cancel", text="Stop", icon="CANCEL")
+                if job.RUNNER.session:
+                    box.label(text="Rendering in this session: Esc stops", icon="INFO")
             if rt.can_resume and not rt.running:
                 row = box.row()
                 row.scale_y = 1.2
@@ -181,6 +183,7 @@ class RENDER_PT_dlssr_advanced(DLSSRPanel, bpy.types.Panel):
         layout.use_property_split = True
         layout.use_property_decorate = False
         s = context.scene.dlssr
+        layout.prop(s, "render_in")
         layout.prop(s, "guides")
         layout.prop(s, "work_dir")
 

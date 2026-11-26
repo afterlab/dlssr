@@ -10,10 +10,46 @@ def _report_error(op, exc):
     return {"CANCELLED"}
 
 
+def _started(context):
+    """After a job starts: watch the keyboard while it renders in this session."""
+    if job.RUNNER.session and job.RUNNER.running:
+        bpy.ops.dlssr.session_keys("INVOKE_DEFAULT")
+
+
+# Shortcuts that would undo, save, open or quit with the render's temporary settings in place.
+_BLOCKED = {("Z", True), ("Y", True), ("S", True), ("O", True), ("N", True), ("Q", True),
+            ("F12", False), ("F12", True)}
+
+
+class DLSSR_OT_session_keys(bpy.types.Operator):
+    bl_idname = "dlssr.session_keys"
+    bl_label = "DLSSR Render Keys"
+    bl_description = "While DLSSR renders in this session: Esc stops, Undo/Save/Open shortcuts wait"
+    bl_options = {"INTERNAL"}
+
+    def invoke(self, context, event):
+        context.window_manager.modal_handler_add(self)
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        if not (job.RUNNER.session and job.RUNNER.running):
+            return {"FINISHED"}
+        if event.value != "PRESS":
+            return {"PASS_THROUGH"}
+        if event.type == "ESC":
+            job.RUNNER.cancel()
+            return {"FINISHED"}
+        if (event.type, event.ctrl or event.oskey) in _BLOCKED:
+            self.report({"WARNING"}, "DLSSR is rendering: press Esc or Stop first")
+            return {"RUNNING_MODAL"}
+        return {"PASS_THROUGH"}
+
+
 class DLSSR_OT_render(bpy.types.Operator):
     bl_idname = "dlssr.render"
     bl_label = "DLSS Render"
-    bl_description = "Render through DLSS in a background Blender; this window stays usable"
+    bl_description = ("Render through DLSS Ray Reconstruction (Advanced > Render In: this session "
+                      "or a background Blender)")
     mode: bpy.props.EnumProperty(items=[("STILL", "Image", ""), ("ANIMATION", "Animation", "")])
 
     @classmethod
@@ -26,6 +62,7 @@ class DLSSR_OT_render(bpy.types.Operator):
             job.RUNNER.start(context, jobs)
         except job.JobError as exc:
             return _report_error(self, exc)
+        _started(context)
         bpy.ops.dlssr.show_window("INVOKE_DEFAULT")
         return {"FINISHED"}
 
@@ -44,6 +81,7 @@ class DLSSR_OT_render_queue(bpy.types.Operator):
             job.RUNNER.start(context, job.queue_jobs(context, context.scene))
         except job.JobError as exc:
             return _report_error(self, exc)
+        _started(context)
         bpy.ops.dlssr.show_window("INVOKE_DEFAULT")
         return {"FINISHED"}
 
@@ -51,8 +89,9 @@ class DLSSR_OT_render_queue(bpy.types.Operator):
 class DLSSR_OT_resume(bpy.types.Operator):
     bl_idname = "dlssr.resume"
     bl_label = "Resume"
-    bl_description = ("Continue the stopped render from the scene as it was when it started. "
-                      "Finished frames are kept")
+    bl_description = ("Continue the stopped render. Finished frames are kept. A background render "
+                      "resumes from the scene as it was when it started; one in this session "
+                      "continues with the scene as it is now")
 
     @classmethod
     def poll(cls, context):
@@ -63,6 +102,7 @@ class DLSSR_OT_resume(bpy.types.Operator):
             job.RUNNER.start(context, None, resume=True)
         except job.JobError as exc:
             return _report_error(self, exc)
+        _started(context)
         return {"FINISHED"}
 
 
@@ -186,5 +226,5 @@ class DLSSR_OT_queue_move(bpy.types.Operator):
         return {"FINISHED"}
 
 
-classes = (DLSSR_OT_render, DLSSR_OT_render_queue, DLSSR_OT_resume, DLSSR_OT_cancel, DLSSR_OT_open_output,
+classes = (DLSSR_OT_session_keys, DLSSR_OT_render, DLSSR_OT_render_queue, DLSSR_OT_resume, DLSSR_OT_cancel, DLSSR_OT_open_output,
            DLSSR_OT_show_window, DLSSR_OT_queue_add, DLSSR_OT_queue_remove, DLSSR_OT_queue_move)

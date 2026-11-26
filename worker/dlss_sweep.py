@@ -47,6 +47,7 @@ class DlssSweep:
         self.settings = cycles_dlss.Settings()
         self._last_camera = None
         self._needs_reset = True
+        self._first = True
 
     # -- setup ---------------------------------------------------------------------------------
 
@@ -101,6 +102,15 @@ class DlssSweep:
         c.use_denoising = True
 
     def render_frame(self, frame, out_path, reset=False, on_subframe=None):
+        gen = self.frame_steps(frame, out_path, reset, on_subframe)
+        while True:
+            try:
+                next(gen)
+            except StopIteration as stop:
+                return stop.value
+
+    def frame_steps(self, frame, out_path, reset=False, on_subframe=None):
+        """Generator: yields after each render; returns the timings."""
         scene = self.scene
         scene.frame_set(frame)
         cam = scene.camera
@@ -110,16 +120,27 @@ class DlssSweep:
             self._needs_reset = True
         self._last_camera = cam
 
+        if self._first:
+            # The first render prepares the whole scene (geometry, BVH, textures); on a heavy
+            # scene that takes a while, so say so instead of sitting at 0%.
+            self._first = False
+            emit("stage", name="dlss", msg="DLSS: preparing the scene for the first render")
+            yield
+
         t0 = time.monotonic()
         if reset or self._needs_reset:
             self._reset_history()
             self._needs_reset = False
+            yield
         t_reset = time.monotonic() - t0
 
         for i in range(self.subframes):
+            if scene.frame_current != frame:  # the open session may have moved the timeline
+                scene.frame_set(frame)
             _render(self.scene, self.view_layer)
             if on_subframe:
                 on_subframe(i + 1, self.subframes)
+            yield
         t_render = time.monotonic() - t0 - t_reset
 
         if out_path:

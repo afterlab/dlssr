@@ -26,6 +26,11 @@ def _runs(frames, step):
 
 
 def run(job, frames):
+    for _ in steps(job, frames):
+        pass
+
+
+def steps(job, frames):
     scene = job.scene
     r = scene.render
     step = job.spec.get("frame_step", 1) or 1
@@ -33,6 +38,8 @@ def run(job, frames):
         if frames != job.frames or frames != list(range(frames[0], frames[-1] + 1, step)):
             raise RuntimeError("Movie output needs the whole, evenly spaced frame range")
         runs = [frames]
+    elif getattr(job, "fine", False):
+        runs = [[f] for f in frames]  # open session: one frame per step keeps the interface live
     else:
         runs = _runs(frames, step)
     emit("stage", name="output", msg=f"Output: {len(frames)} frame(s)")
@@ -63,12 +70,15 @@ def run(job, frames):
         for frames_run in runs:
             scene.frame_start, scene.frame_end, scene.frame_step = frames_run[0], frames_run[-1], step
             bpy.ops.render.render(animation=True, scene=scene.name, layer=layer or "")
+            yield
     finally:
         bpy.app.handlers.render_write.remove(on_write)
         for rs, engine in saved_engines:
             rs.engine = engine
         scene.frame_start, scene.frame_end, scene.frame_step, r.use_overwrite = saved
         result_engine.PROVIDER["fn"] = None
+        if getattr(job, "fine", False):
+            result_engine.unregister()
     if result_engine.PROVIDER["warnings"]:
         emit("warning", msg="; ".join(sorted(result_engine.PROVIDER["warnings"])))
     if not job.is_movie:

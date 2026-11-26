@@ -1,8 +1,15 @@
-"""Build job specs from the UI, snapshot the .blend and run the background worker.
+"""Build job specs from the UI and run them, in the open session or in a background Blender.
 
-The interactive Blender never renders: each job runs in `blender -b snapshot.blend --python
-worker/runner.py -- --job job.json`. A reader thread parses `DLSSR {json}` lines from the
-worker; a bpy.app timer moves them into WindowManager.dlssr_runtime on the main thread.
+This session (default): the worker pipeline runs here as a generator, one short piece of work
+(one subframe, one passes frame, ...) per timer tick, on the data that is already loaded. Memory
+use is that of an F12 render and there is no second load of the file.
+
+Background: each job runs in `blender -b snapshot.blend --python worker/runner.py -- --job
+job.json`. The scene is loaded a second time, so it needs memory for two copies. A reader thread
+parses `DLSSR {json}` lines from the worker.
+
+Either way the events end up in one queue; a bpy.app timer moves them into
+WindowManager.dlssr_runtime on the main thread.
 """
 
 import json
@@ -14,6 +21,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import traceback
 
 import bpy
 
@@ -178,33 +186,46 @@ class Runner:
         self.snapshot = None
         self.warning = ""
         self.resumable = []  # jobs (with their snapshot) left unfinished by a stop or a crash
+        self.gen = None  # the running in-session job (worker pipeline generator)
+        self.session = False
 
     @property
     def running(self):
-        return self.proc is not None or bool(self.jobs)
+        return self.proc is not None or self.gen is not None or bool(self.jobs)
 
     def start(self, context, jobs, resume=False):
         if self.running:
             raise JobError("A DLSS render is already running")
         if resume:
-            if not self.resumable or not os.path.exists(self.resumable[0]["snapshot"]):
+            if not self.resumable:
                 raise JobError("Nothing to resume")
             jobs = [dict(j, resume=True) for j in self.resumable]
-            self.snapshot = jobs[0]["snapshot"]
+            self.session = bool(jobs[0].get("session"))
+            if not self.session and not os.path.exists(jobs[0]["snapshot"]):
+                raise JobError("Nothing to resume")
+            self.snapshot = None if self.session else jobs[0]["snapshot"]
             dirty = []
+        elif context.scene.dlssr.render_in == "SESSION":
+            self._drop_resumable()
+            self.session = True
+            self.snapshot = None
+            dirty = []
+            jobs = [dict(j, session=True, resume=False) for j in jobs]
         else:
             self._drop_resumable()
+            self.session = False
             root = jobs[0]["work_root"]
             os.makedirs(root, exist_ok=True)
             # Keep the .blend's own file name so {blend_name} path variables resolve as in F12.
             name = os.path.basename(bpy.data.filepath) or "untitled.blend"
             self.snapshot = os.path.join(root, f"snapshot_{int(time.time())}", name)
             dirty = _snapshot(self.snapshot)
-            jobs = [dict(j, snapshot=self.snapshot, resume=False) for j in jobs]
+            jobs = [dict(j, snapshot=self.snapshot, session=False, resume=False) for j in jobs]
         self.resumable = []
         self.warning = ""
         self.jobs = list(jobs)
         self.cancelled = False
+        self.stop_reason = ""
         rt = context.window_manager.dlssr_runtime
         rt.running, rt.error, rt.message, rt.progress, rt.can_resume = True, "", "", 0.0, False
         rt.message = ("Unsaved generated images are not included: " + ", ".join(dirty)) if dirty else ""
@@ -214,7 +235,7 @@ class Runner:
 
     def _drop_resumable(self):
         for j in self.resumable:
-            snap = j.get("snapshot")
+            snap = j.get("snapshot") if not j.get("session") else None
             if snap and snap != self.snapshot:
                 _remove_snapshot(snap)
         self.resumable = []
@@ -241,12 +262,17 @@ class Runner:
             return
         job = self.jobs.pop(0)
         self.current = job
-        jpath = os.path.join(job["work_root"], f"job_{int(time.time() * 1000)}.json")
-        with open(jpath, "w") as f:
-            json.dump(job, f, indent=1)
         rt.label = job["label"]
         rt.output_dir = os.path.dirname(job["output"]) if job.get("output") else job["work_root"]
         self.started = time.monotonic()
+        if job.get("session"):
+            self._start_session(job)
+            return
+        rt.detail = "Loading the file in a background Blender"
+        jpath = os.path.join(job["work_root"], f"job_{int(time.time() * 1000)}.json")
+        os.makedirs(job["work_root"], exist_ok=True)
+        with open(jpath, "w") as f:
+            json.dump(job, f, indent=1)
         self.proc = subprocess.Popen(
             [bpy.app.binary_path, "-b", self.snapshot, "--python", WORKER, "--", "--job", jpath],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
@@ -275,14 +301,98 @@ class Runner:
             log.close()
         self.events.put({"event": "exit", "code": code, "tail": tail})
 
-    def cancel(self):
+    # -- in-session jobs ------------------------------------------------------------------------
+
+    def _start_session(self, job):
+        from .worker import pipeline, progress
+        progress.SINK = self.events.put
+        self.gen = pipeline.steps(job, in_session=True)
+        _guard(True)
+        if not bpy.app.timers.is_registered(_step):
+            bpy.app.timers.register(_step, first_interval=0.05)
+
+    def _end_session(self, code, tail=None):
+        """Close the job's generator (restoring every setting it changed) and report its exit."""
+        from .worker import progress
+        gen, self.gen = self.gen, None
+        if gen is not None:
+            try:
+                gen.close()
+            except Exception as exc:  # restoring must never leave the runner stuck
+                self.events.put({"event": "error", "msg": f"Could not restore settings: {exc}"})
+        progress.SINK = None
+        _guard(False)
+        self.events.put({"event": "exit", "code": code, "tail": tail or []})
+
+    def cancel(self, reason=""):
         self.cancelled = True
+        self.stop_reason = reason
         self.jobs.clear()
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
+        if self.gen is not None:
+            self._end_session(None)
 
 
 RUNNER = Runner()
+RUNNER.stop_reason = ""
+
+
+def _step():
+    """Run one piece of the in-session job. Blender handles input and redraws between pieces."""
+    r = RUNNER
+    if r.gen is None:
+        return None
+    wm = bpy.context.window_manager
+    win = wm.windows[0] if len(wm.windows) else None
+    try:
+        if win is not None:
+            with bpy.context.temp_override(window=win, screen=win.screen):
+                next(r.gen)
+        else:
+            next(r.gen)
+    except StopIteration:
+        r._end_session(0)
+        return None
+    except Exception as exc:
+        r.events.put({"event": "error", "msg": str(exc), "trace": traceback.format_exc()})
+        r._end_session(1, tail=[str(exc)])
+        return None
+    return 0.001
+
+
+# -- keeping an in-session render safe ---------------------------------------------------------
+# While DLSSR renders in this session the scene carries temporary render settings (1 sample, the
+# DLSS denoiser, passes off, ...). Undo, loading or saving the file in that state would lose or
+# store them, so any of these first stops the render, which puts every setting back.
+
+def _stop_for(reason):
+    def handler(*_args):
+        if RUNNER.gen is not None:
+            RUNNER.cancel(reason)
+    handler.__name__ = f"dlssr_stop_on_{reason}"
+    return handler
+
+
+_HANDLERS = {name: _stop_for(name) for name in ("save_pre", "load_pre", "undo_pre", "redo_pre")}
+_saved_autosave = [None]
+
+
+def _guard(on):
+    for name, fn in _HANDLERS.items():
+        lst = getattr(bpy.app.handlers, name)
+        if on and fn not in lst:
+            lst.append(fn)
+        elif not on and fn in lst:
+            lst.remove(fn)
+    # Auto Save would store the temporary settings: pause it for the render.
+    fp = bpy.context.preferences.filepaths
+    if on and _saved_autosave[0] is None:
+        _saved_autosave[0] = fp.use_auto_save_temporary_files
+        fp.use_auto_save_temporary_files = False
+    elif not on and _saved_autosave[0] is not None:
+        fp.use_auto_save_temporary_files = _saved_autosave[0]
+        _saved_autosave[0] = None
 
 
 def _fmt_eta(seconds):
@@ -313,7 +423,8 @@ def _handle(wm, ev):
         rt.eta = _fmt_eta(ev.get("eta"))
         if kind == "frame" and ev.get("final"):
             rt.last_path = ev["final"]
-            _show_result(ev.get("display"), throttle=True)
+            if not RUNNER.session:  # in this session the output render already fills Render Result
+                _show_result(ev.get("display"), throttle=True)
     elif kind == "log":
         rt.message = ev.get("msg", "")
     elif kind == "warning":
@@ -334,7 +445,9 @@ def _handle(wm, ev):
             rt.error = "Worker failed: " + " | ".join(ev.get("tail", [])[-3:])
         failed = ev.get("code") not in (0, None) and not RUNNER.cancelled
         if RUNNER.cancelled:
-            rt.message = "Stopped. Finished frames are kept: press Resume to continue."
+            why = {"save_pre": " for saving", "load_pre": " for loading a file",
+                   "undo_pre": " for Undo", "redo_pre": " for Redo"}.get(RUNNER.stop_reason, "")
+            rt.message = f"Stopped{why}. Finished frames are kept: press Resume to continue."
         RUNNER._next(wm, failed=failed)
 
 
@@ -356,6 +469,8 @@ def _show_result(display, throttle):
     except Exception as exc:  # display problems must never stop a render
         ctx.window_manager.dlssr_runtime.message = f"Could not show result: {exc}"
         return
+    if not len(ctx.window_manager.windows):
+        return  # background Blender (tests): Render Result is filled, nothing to show it in
     win = ctx.window_manager.windows[0]
     area = next((a for a in win.screen.areas if a.type == "PROPERTIES"), win.screen.areas[0])
     with ctx.temp_override(window=win, screen=win.screen, area=area):
@@ -382,5 +497,7 @@ def _tick():
 
 def unregister():
     RUNNER.cancel()
-    if bpy.app.timers.is_registered(_tick):
-        bpy.app.timers.unregister(_tick)
+    for fn in (_tick, _step):
+        if bpy.app.timers.is_registered(fn):
+            bpy.app.timers.unregister(fn)
+    _guard(False)
