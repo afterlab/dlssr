@@ -25,8 +25,8 @@
 
 Blender 5.3 ships NVIDIA's DLSS Ray Reconstruction, but only for the viewport. DLSSR brings it to
 final renders: stills, animations and movies, on stock Blender. Your passes, compositor, File
-Output nodes and output settings work exactly as they do with F12, and the render runs in a
-background Blender, so your window stays free while it works.
+Output nodes and output settings work exactly as they do with F12, and the render runs inside your
+open Blender on the scene that is already loaded, so it needs no more memory than F12.
 
 <p align="center">
   <img src="docs/images/compare.jpg" alt="The showcase scene split down the middle: Cycles at Blender's default settings on the left, DLSSR on the right">
@@ -109,8 +109,8 @@ table, the crops and how to reproduce every number.
   [More](docs/rendering.md#motion-blur)
 - **Light passes cost a full render.** Diffuse, Glossy, Transmission, Volume, Shadow Catcher and
   light groups render at the scene's own samples. [More](docs/passes-and-compositing.md#light-passes-cost-a-full-render)
-- **Stills have a start-up cost.** Snapshotting the file and starting the background Blender takes
-  a few seconds, so a quick still can take about as long as F12. [More](docs/rendering.md#stills)
+- **Undo and saving wait while it renders.** The scene carries temporary render settings during a
+  render, so Undo, Save and Open stop it first. Esc stops it. [More](docs/rendering.md#while-it-renders)
 
 ## License
 

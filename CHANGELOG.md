@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-26
+
 ### Added
 
 - Render In (Advanced): **This Session** (new default) renders in the open Blender, like F12, on
@@ -15,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files and Auto Save wait until it is done (doing one of them from a menu stops the render
   first, with every setting put back). **Background** keeps the previous behaviour.
 - "Preparing the scene" status while the first render syncs a heavy scene, instead of 0%.
+- Docs updated for Render In.
 
 ### Fixed
 
@@ -82,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it, and a GitHub Actions workflow that builds every push and publishes releases from `v*`
   tags.
 
-[Unreleased]: https://github.com/afterlab/dlssr/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/afterlab/dlssr/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/afterlab/dlssr/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/afterlab/dlssr/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/afterlab/dlssr/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/afterlab/dlssr/releases/tag/v1.0.0

@@ -36,10 +36,12 @@ markers are ignored.
 
 ## Running the queue
 
-Press **Render Queue**. Every enabled job renders as an animation, in list order, in the background.
-The progress bar shows the current job.
+Press **Render Queue**. Every enabled job renders as an animation, in list order, where
+**Advanced → Render In** says (this session or a background Blender). The progress bar shows the
+current job.
 
-- All jobs render from one snapshot of the file, taken when you press the button.
+- With Render In set to Background, all jobs render from one snapshot of the file, taken when you
+  press the button.
 - **Stop** stops the whole queue. **Resume** continues with the job that was interrupted and the
   ones after it.
 - If a job fails, the queue stops there, and Resume can pick it up after you fix the cause.

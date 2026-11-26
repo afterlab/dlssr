@@ -33,10 +33,8 @@ animations.
   under Advanced.
 - Every still starts from scratch.
 
-A still has a fixed start-up cost: DLSSR saves a snapshot of your file, starts a background
-Blender, loads the scene and prepares the GPU. That takes a few seconds, so a quick still can take
-about as long as an F12 render. The speed-up shows on heavier stills and on animations, which pay
-this cost once per job.
+The first subframe prepares the scene (geometry, textures, GPU), as the start of an F12 render
+does; the panel says "preparing the scene" meanwhile. On a heavy scene that can take a while.
 
 ## Animations
 
@@ -82,8 +80,8 @@ Type):
 
 **Stop** ends the render at once. Every finished frame is kept.
 
-**Resume** continues where the render stopped. It uses the snapshot of your file taken when the
-render started, so later edits to the scene are not mixed in. It is also offered after a crash.
+**Resume** continues where the render stopped. In this session it continues with the scene as it
+is now; a Background render resumes from the snapshot taken when it started.
 
 Pressing **Render Image** or **Render Animation** always starts from scratch and discards
 unfinished work, so a new render never mixes old and new frames.
@@ -93,12 +91,29 @@ is encoded again from the first frame.
 
 ## While it renders
 
-The render runs in a separate background Blender, started from a snapshot of your file. You can
-keep working, even edit the scene; the running render isn't affected.
+**Advanced → Render In** picks where the render runs.
+
+**This Session** (default) renders inside your open Blender, like F12, on the scene that is
+already loaded: no second copy in memory and no load time. Blender stays responsive between
+subframes: you can look around, scrub panels and watch Render Result.
+
+- During the render the scene carries temporary settings (one sample, the DLSS denoiser, passes
+  off). They are all put back when it ends or stops.
+- **Esc** or **Stop** ends the render. The Undo, Redo, Save, Open, New and Quit shortcuts and F12
+  are held back while it runs; using Undo, Save or Open from a menu stops the render first. Auto
+  Save pauses until it is done.
+- Edits you make while it renders apply to the frames still to come, as they would during an F12
+  animation.
+
+**Background** renders in a separate background Blender started from a snapshot of your file. You
+can keep working normally and edits don't affect the render, but the file is loaded a second time:
+it needs memory for two copies of the scene, plus the time to load it. Use it for lighter scenes
+when you want to keep editing.
 
 - Unsaved generated images (painted textures you haven't saved) can't be part of the snapshot.
   DLSSR lists them in the panel when you start. Save them first if the render needs them.
-- Only one DLSSR render runs at a time.
+
+Only one DLSSR render runs at a time.
 
 ## Motion blur
 
@@ -107,6 +122,8 @@ DLSS frames are rendered without motion blur. If your shot needs it, enable the 
 
 ## Advanced
 
+- **Render In.** **This Session** (the default) or **Background**; see
+  [While it renders](#while-it-renders).
 - **DLSS Inputs.** **Albedo + Normal** (the default) is the fastest and matched Full in our tests.
   **Full** also gives DLSS specular albedo, roughness, depth and motion vectors.
 - **Work Folder.** Where intermediate frames go. Empty means a `.dlssr` folder next to the output

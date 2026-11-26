@@ -37,8 +37,9 @@ it starts (see [Troubleshooting](troubleshooting.md#dlss-is-not-available)).
 2. Open the **DLSSR** panel further down the Render properties.
 3. Leave **Quality** on **Balanced** and press **Render Image**.
 
-A progress bar appears in the panel and a small ring in the status bar. Your Blender stays usable
-while it works, because the render runs in a separate background Blender.
+A progress bar appears in the panel and a small ring in the status bar. The render runs inside
+your Blender, like F12, and the interface stays live while it works. Press **Esc** or **Stop** to
+end it.
 
 When it finishes, the image opens in **Render Result**, in a slot called **DLSS**. Like an F12
 still, nothing is written to disk. Use **Image → Save As** to keep it.

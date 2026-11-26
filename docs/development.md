@@ -8,9 +8,9 @@ Blender 5.3.
 | Path | What it is |
 |---|---|
 | `__init__.py`, `props.py`, `ui.py`, `ops.py` | The add-on: settings, panels and operators |
-| `job.py` | Builds job descriptions, takes the snapshot, runs and watches the worker |
+| `job.py` | Builds job descriptions, runs jobs in this session (one step per timer tick) or in a background worker |
 | `render_result.py` | Shows finished frames in Render Result, slot "DLSS" |
-| `worker/` | The renderer that runs inside the background Blender |
+| `worker/` | The renderer: a generator the add-on steps through in this session, or runs straight through in a background Blender |
 | `worker/pipeline.py` | One job: the DLSS, passes, denoise, steady and output stages |
 | `worker/dlss_sweep.py`, `worker/cycles_dlss.py` | The DLSS subframe renders |
 | `worker/passes_sweep.py`, `worker/pass_denoise.py` | The passes render and pass denoising |

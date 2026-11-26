@@ -1,7 +1,14 @@
 # Troubleshooting
 
-When something fails, the DLSSR panel shows the error, and the full output of the background
-Blender is in `worker.log` in the working folder (see [How it works](how-it-works.md#the-working-folder)).
+When something fails, the DLSSR panel shows the error. For a render in this session, Blender's
+console has the full message. For a Background render, the full output of the background Blender
+is in `worker.log` in the working folder (see [How it works](how-it-works.md#the-working-folder)).
+
+## The machine runs out of memory
+
+A Background render loads the file a second time, so it needs memory for two copies of the scene.
+Set **Advanced → Render In** to **This Session** (the default), which renders on the copy that is
+already loaded, like F12.
 
 ## DLSS is not available
 

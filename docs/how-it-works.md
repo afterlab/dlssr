@@ -51,9 +51,16 @@ Stills stop after the passes (and denoise) stage. The add-on shows them by runni
 in-session render with the same `DLSSR_RESULT` engine, which is why the compositor runs live in
 your Blender and the result lands in Render Result.
 
-## The background worker
+## This session or a background worker
 
-Your Blender never renders. When you press a button, DLSSR:
+The renderer in `worker/` is written as a generator: each step is one short piece of work (one
+subframe render, one passes frame, one output frame). With **Render In: This Session** (default)
+the add-on runs one step per timer tick inside your Blender, on the data already loaded, so
+Blender handles input and redraws between steps. Closing the generator (Stop, or Undo/Save/Open
+from a menu) runs its cleanup, which puts every changed setting back and removes DLSS from the
+F12 denoiser list again.
+
+With **Render In: Background**, your Blender never renders. When you press a button, DLSSR:
 
 1. checks the settings (engine, size, camera, devices) and builds a job description;
 2. saves a compressed copy of your file, under its own name so `{blend_name}` still resolves, in a
