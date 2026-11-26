@@ -32,6 +32,10 @@ DLSSR_Settings = type("DLSSR_Settings", (bpy.types.PropertyGroup,), {"__annotati
                                 description="Samples for the passes render (data, masks and colour passes). "
                                             "Depth, Position and the indexes are exact at 1; more samples "
                                             "smooth edges. Light passes use the scene's own samples"),
+    "denoise_passes": BoolProperty(name="Denoise Passes", default=True,
+                                   description="Clean Ambient Occlusion and light passes with "
+                                               "OpenImageDenoise (Blender's Denoise node). Cycles only "
+                                               "denoises the main image; data passes are never touched"),
     "ao_samples": IntProperty(name="AO Samples", min=1, max=4096, default=32,
                               description="Minimum samples when the AO pass is on"),
     "steady": BoolProperty(name="Steady Glass & Noise", default=False,

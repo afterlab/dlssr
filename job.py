@@ -104,6 +104,7 @@ def build_job(context, scene, *, kind, view_layer=None, camera=None, frames=None
         "blend_dir": os.path.dirname(bpy.data.filepath) or None,
         "pass_samples": s.pass_samples,
         "ao_samples": s.ao_samples,
+        "denoise_passes": s.denoise_passes,
         "steady": bool(s.steady and kind == "animation"),
         "steady_strength": s.steady_strength,
         "overwrite": r.use_overwrite,

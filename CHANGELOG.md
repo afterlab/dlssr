@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Denoise Passes (on by default): Ambient Occlusion and light passes go through Blender's Denoise
+  node (OpenImageDenoise), guided by Cycles' denoising albedo and normal. Data passes and AOVs
+  are never changed. `--no-denoise-passes` turns it off on the command line.
+
+### Fixed
+
+- Steady Glass failed with "Vector pass missing" when Blender wrote the passes file as a
+  single-part EXR.
+
 ## [1.0.0] - 2026-11-26
 
 ### Added

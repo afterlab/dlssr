@@ -107,6 +107,48 @@ def unregister():
         bpy.utils.unregister_class(DLSSRResultEngine)
 
 
+def read_flat(path):
+    """Passes from an EXR whose channels are named "<pass>.<channel>" (File Output node)."""
+    import OpenImageIO as oiio
+    inp = oiio.ImageInput.open(path)
+    if inp is None:
+        raise IOError(oiio.geterror())
+    passes = {}
+    i = 0
+    while inp.seek_subimage(i, 0):
+        spec = inp.spec()
+        px = inp.read_image(i, 0, 0, spec.nchannels, "float")
+        groups = {}
+        for ci, n in enumerate(spec.channelnames):
+            if "." in n:
+                pname, comp = n.rsplit(".", 1)
+                groups.setdefault(pname, []).append((ci, comp))
+        for pname, chans in groups.items():
+            passes[pname] = ("".join(c for _ci, c in chans),
+                             px[:, :, [ci for ci, _c in chans]].astype(np.float32))
+        i += 1
+    inp.close()
+    return passes
+
+
+def load_frame(beauty_path, passes_path, denoised_path, view_layer):
+    """A Frame from DLSSR's intermediates; denoised passes replace their noisy originals."""
+    import os
+    from . import exr
+    if not beauty_path or not os.path.exists(beauty_path):
+        return None
+    passes, meta = {}, {}
+    if passes_path and os.path.exists(passes_path):
+        passes, meta = read_passes(passes_path, view_layer)
+    if denoised_path and os.path.exists(denoised_path):
+        for name, (chans, px) in read_flat(denoised_path).items():
+            if name in passes:
+                want = passes[name][0]
+                idx = [chans.index(c) for c in want if c in chans]
+                passes[name] = (want, px[:, :, idx] if len(idx) == len(want) else px[:, :, :len(want)])
+    return Frame(exr.read_rgba(beauty_path), passes, meta)
+
+
 def read_passes(path, view_layer):
     """Read a Blender multilayer EXR written by save_render: ({pass: (chans, px)}, header meta)."""
     import OpenImageIO as oiio

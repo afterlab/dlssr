@@ -67,6 +67,7 @@ class RENDER_PT_dlssr_passes(DLSSRPanel, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        from .worker.pass_denoise import denoise_names
         from .worker.passes_sweep import classify
         layout = self.layout
         scene = context.scene
@@ -84,6 +85,10 @@ class RENDER_PT_dlssr_passes(DLSSRPanel, bpy.types.Panel):
                 body.label(text="Combined only")
             for i in range(0, len(names), 4):
                 body.label(text=", ".join(names[i:i + 4]))
+            dn = denoise_names(scene, vl) if scene.dlssr.denoise_passes else []
+            if dn:
+                box.label(text="Denoised: " + ", ".join(dn[:3]) + (" ..." if len(dn) > 3 else ""),
+                          icon="SHADERFX")
             if light:
                 warn = box.column(align=True)
                 warn.alert = True
@@ -95,6 +100,7 @@ class RENDER_PT_dlssr_passes(DLSSRPanel, bpy.types.Panel):
         op.value = "VIEW_LAYER"
         layout.use_property_split = True
         layout.use_property_decorate = False
+        layout.prop(scene.dlssr, "denoise_passes")
         col = layout.column(align=True)
         col.prop(scene.dlssr, "pass_samples")
         col.prop(scene.dlssr, "ao_samples")

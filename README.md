@@ -100,6 +100,12 @@ files).
   that layer loses most of the DLSS speed-up. The Passes panel lists them in red. All other
   passes (Depth, Mist, Normal, Position, UV, Vector, indexes, Cryptomatte, colour passes, AO,
   Emission, Environment, AOVs) are cheap.
+- **AO and light passes are denoised.** Cycles only denoises the main image, so Ambient
+  Occlusion and light passes come out grainy, and a comp that multiplies AO into the picture
+  brings that grain back. With **Denoise Passes** on (the default), DLSSR runs them through
+  Blender's own Denoise node (OpenImageDenoise), guided by Cycles' albedo and normal. Data passes
+  (Depth, Normal, Vector, Position, UV, indexes, Cryptomatte) and AOVs are never changed. Turn it
+  off in the Passes panel to get the passes exactly as rendered.
 - **Glass can stay a little grainy.** DLSS settles on a fixed pattern in refractive glass, and
   more subframes won't remove it. Steady Glass helps in animations. For a glass-heavy still, an
   ordinary render with OpenImageDenoise may look better.

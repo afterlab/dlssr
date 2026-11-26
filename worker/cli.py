@@ -48,6 +48,8 @@ def build_parser():
     p.add_argument("--device-type", default="OPTIX")
     p.add_argument("--pass-samples", type=int, default=16)
     p.add_argument("--steady", action="store_true")
+    p.add_argument("--no-denoise-passes", action="store_true",
+                   help="leave AO and light passes as rendered (default: denoise them)")
     p.add_argument("--work", help="work folder for intermediates")
     return p
 
@@ -76,7 +78,7 @@ def spec_from_args(args):
         "view_layer": args.view_layer or scene.view_layers[0].name, "camera": None,
         "frames": parse_frames(args.frames, scene), "frame_step": scene.frame_step,
         "subframes": args.subframes, "guides": args.guides, "output": bpy.path.abspath(out),
-        "pass_samples": args.pass_samples, "ao_samples": 32,
+        "pass_samples": args.pass_samples, "ao_samples": 32, "denoise_passes": not args.no_denoise_passes,
         "steady": args.steady, "steady_strength": 1.0, "overwrite": r.use_overwrite,
         "work_root": args.work or os.path.join(os.path.dirname(bpy.path.abspath(out)) or ".", ".dlssr"),
         "device_type": args.device_type, "device_ids": None,

@@ -12,7 +12,7 @@ import time
 
 import numpy as np
 
-from . import exr
+from . import exr, result_engine
 from .progress import emit
 
 WEIGHTS = {1: 0.8, 2: 0.5, 3: 0.35}
@@ -20,20 +20,13 @@ RADIUS = 3  # tuned on test scenes: -36% glass flicker, no ghosting on moving ob
 CLIP_SIGMA = 1.25
 
 
-def _layer(path, name, channels):
-    import OpenImageIO as oiio
-    inp = oiio.ImageInput.open(path)
-    i = 0
-    try:
-        while inp.seek_subimage(i, 0):
-            spec = inp.spec()
-            if (spec.getattribute("name") or "").endswith("." + name):
-                px = inp.read_image(i, 0, 0, spec.nchannels, "float")
-                return px[:, :, :channels].astype(np.float32)
-            i += 1
-    finally:
-        inp.close()
-    raise KeyError(f"{name} pass missing in {path}")
+def _motion(path, view_layer):
+    """Vector and Depth for one frame, read in one pass over the file."""
+    passes, _meta = result_engine.read_passes(path, view_layer)
+    for name in ("Vector", "Depth"):
+        if name not in passes:
+            raise KeyError(f"{name} pass missing in {path}")
+    return {"vec": passes["Vector"][1][:, :, :4], "z": passes["Depth"][1][:, :, 0]}
 
 
 def _bilinear(img, x, y):
@@ -73,8 +66,7 @@ class _Cache:
             p = self.job.passes_path(f)
             self.data[f] = {
                 "rgba": exr.read_rgba(self.job.dlss_path(f)),
-                "vec": _layer(p, "Vector", 4),
-                "z": _layer(p, "Depth", 1)[:, :, 0],
+                **_motion(p, self.job.view_layer.name),
             }
         return self.data[f]
 

@@ -23,6 +23,7 @@ import bpy
 
 from . import cycles_dlss, exr, result_engine
 from .dlss_sweep import DlssSweep
+from .pass_denoise import PassDenoiser, denoise_names
 from .passes_sweep import PassesSweep, classify, needed
 from .progress import emit
 
@@ -89,14 +90,18 @@ class Target:
         self.view_layer = view_layer
         self.dir = os.path.join(job.work, _safe(scene.name), _safe(view_layer.name))
         self.steady = job.steady
-        self.has_passes = needed(scene, view_layer, job.steady)
         self.light_passes = classify(scene, view_layer)[1]
+        self.denoise = denoise_names(scene, view_layer) if job.spec.get("denoise_passes", True) else []
+        self.has_passes = needed(scene, view_layer, job.steady) or bool(self.denoise)
 
     def dlss_path(self, f):
         return os.path.join(self.dir, "dlss", f"{f:05d}.exr")
 
     def passes_path(self, f):
         return os.path.join(self.dir, "passes", f"{f:05d}.exr")
+
+    def denoised_path(self, f):
+        return os.path.join(self.dir, "passes_dn", f"{f:05d}.exr")
 
     def steady_path(self, f):
         return os.path.join(self.dir, "steady", f"{f:05d}.exr")
@@ -111,7 +116,8 @@ class Target:
     def describe(self, f):
         return {"scene": self.scene.name, "view_layer": self.view_layer.name,
                 "beauty": self.beauty_path(f),
-                "passes": self.passes_path(f) if self.has_passes else None}
+                "passes": self.passes_path(f) if self.has_passes else None,
+                "denoised": self.denoised_path(f) if self.denoise else None}
 
 
 class Job:
@@ -132,6 +138,8 @@ class Job:
         self.stages = ["dlss"]
         if any(t.has_passes for t in self.targets):
             self.stages.append("passes")
+        if any(t.denoise for t in self.targets):
+            self.stages.append("denoise")
         if self.steady:
             self.stages.append("steady")
         if self.kind == "animation":
@@ -153,7 +161,7 @@ class Job:
     def check_manifest(self):
         r = self.scene.render
         settings = {k: self.spec.get(k) for k in ("subframes", "guides", "pass_samples", "ao_samples",
-                                                   "steady_strength")}
+                                                   "steady_strength", "denoise_passes")}
         settings.update(steady=self.steady, targets=[list(t.key) for t in self.targets],
                         res=[r.resolution_x, r.resolution_y, r.resolution_percentage],
                         film_transparent=r.film_transparent)
@@ -222,6 +230,8 @@ def run(spec):
         _dlss_stage(job, todo)
         if "passes" in job.stages:
             _passes_stage(job, todo)
+        if "denoise" in job.stages:
+            _denoise_stage(job, todo)
         if job.steady:
             from . import steady
             steady.run(job, todo)
@@ -292,7 +302,8 @@ def _passes_stage(job, frames):
         need = [f for f in frames if t.has_passes and not os.path.exists(t.passes_path(f))]
         if not need:
             continue
-        sweep = PassesSweep(t.scene, t.view_layer, spec["pass_samples"], spec["ao_samples"], job.steady)
+        sweep = PassesSweep(t.scene, t.view_layer, spec["pass_samples"], spec["ao_samples"], job.steady,
+                            denoise_guides=bool(t.denoise))
         sweep.configure()
         try:
             for f in need:
@@ -305,28 +316,46 @@ def _passes_stage(job, frames):
             sweep.restore()
 
 
+def _denoise_stage(job, frames):
+    work = [(t, f) for t in job.targets if t.denoise for f in frames
+            if not os.path.exists(t.denoised_path(f))]
+    names = sorted({n for t in job.targets for n in t.denoise})
+    emit("stage", name="denoise", msg=f"Denoising {', '.join(names)}: {len(work)} frame(s)")
+    eta = Eta(len(work))
+    idx = 0
+    for t in job.targets:
+        need = [f for f in frames if t.denoise and not os.path.exists(t.denoised_path(f))]
+        if not need:
+            continue
+        dn = PassDenoiser(t.scene, t.view_layer, t.denoise)
+        try:
+            for f in need:
+                idx += 1
+                dn.run(t.passes_path(f), t.denoised_path(f))
+                emit("frame", stage="denoise", stages=job.stages, frame=f, index=idx,
+                     count=len(work), eta=eta.tick(), layer=t.view_layer.name)
+        finally:
+            dn.close()
+
+
 def make_provider(job_or_display):
     """provider(scene, view_layer, frame) for result_engine, from a Job or a display dict."""
     if isinstance(job_or_display, Job):
         job = job_or_display
 
-        def files(scene_name, vl_name, frame):
+        def provider(scene_name, vl_name, frame):
             t = job.target(scene_name, vl_name)
-            return (t.beauty_path(frame), t.passes_path(frame) if t.has_passes else None) if t else None
-    else:
-        table = {(d["scene"], d["view_layer"]): (d["beauty"], d["passes"])
-                 for d in job_or_display["targets"]}
+            if t is None:
+                return None
+            return result_engine.load_frame(
+                t.beauty_path(frame), t.passes_path(frame) if t.has_passes else None,
+                t.denoised_path(frame) if t.denoise else None, vl_name)
+        return provider
+    table = {(d["scene"], d["view_layer"]): d for d in job_or_display["targets"]}
 
-        def files(scene_name, vl_name, frame):
-            return table.get((scene_name, vl_name))
-
-    def provider(scene_name, vl_name, frame):
-        found = files(scene_name, vl_name, frame)
-        if not found or not os.path.exists(found[0]):
+    def provider(scene_name, vl_name, _frame):
+        d = table.get((scene_name, vl_name))
+        if not d:
             return None
-        beauty = exr.read_rgba(found[0])
-        passes, meta = ({}, {})
-        if found[1] and os.path.exists(found[1]):
-            passes, meta = result_engine.read_passes(found[1], vl_name)
-        return result_engine.Frame(beauty, passes, meta)
+        return result_engine.load_frame(d["beauty"], d.get("passes"), d.get("denoised"), vl_name)
     return provider

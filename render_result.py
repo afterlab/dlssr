@@ -10,7 +10,7 @@ import os
 
 import bpy
 
-from .worker import exr, result_engine
+from .worker import result_engine
 
 SLOT_NAME = "DLSS"
 
@@ -34,12 +34,9 @@ def _provider(display):
 
     def provider(scene_name, vl_name, _frame):
         d = table.get((scene_name, vl_name))
-        if not d or not os.path.exists(d["beauty"]):
+        if not d:
             return None
-        passes, meta = {}, {}
-        if d.get("passes") and os.path.exists(d["passes"]):
-            passes, meta = result_engine.read_passes(d["passes"], vl_name)
-        return result_engine.Frame(exr.read_rgba(d["beauty"]), passes, meta)
+        return result_engine.load_frame(d["beauty"], d.get("passes"), d.get("denoised"), vl_name)
     return provider
 
 

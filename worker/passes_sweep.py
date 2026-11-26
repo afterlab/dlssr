@@ -42,10 +42,11 @@ def needed(scene, view_layer, steady):
 
 
 class PassesSweep:
-    def __init__(self, scene, view_layer, samples, ao_samples, steady):
+    def __init__(self, scene, view_layer, samples, ao_samples, steady, denoise_guides=False):
         self.scene = scene
         self.view_layer = view_layer
         self.steady = steady
+        self.denoise_guides = denoise_guides
         self.settings = cycles_dlss.Settings()
         names, self.light = classify(scene, view_layer)
         self.full = bool(self.light)
@@ -69,6 +70,8 @@ class PassesSweep:
                 s.set(vl, use_pass_vector=True)
             if not vl.use_pass_z:
                 s.set(vl, use_pass_z=True)
+        if self.denoise_guides and not vl.cycles.denoising_store_passes:
+            s.set(vl.cycles, denoising_store_passes=True)  # albedo + normal guides for pass denoising
         ims = r.image_settings
         s.set(ims, media_type="MULTI_LAYER_IMAGE")
         s.set(ims, file_format="OPEN_EXR_MULTILAYER", color_depth="32", exr_codec="ZIP")
