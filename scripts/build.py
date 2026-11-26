@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REQUIRED = ["blender_manifest.toml", "__init__.py", "job.py", "ops.py", "props.py", "ui.py",
             "render_result.py", "worker/__init__.py", "worker/runner.py", "worker/pipeline.py",
             "worker/result_engine.py", "README.md"]
-FORBIDDEN_PREFIXES = ("tests/", "scripts/", ".github/", ".git/", "dist/")
+FORBIDDEN_PREFIXES = ("tests/", "scripts/", ".github/", ".git/", "dist/", "docs/", "assets/")
 
 SMOKE = r'''
 import sys, addon_utils, bpy

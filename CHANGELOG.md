@@ -7,11 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-26
+
 ### Added
 
 - Denoise Passes (on by default): Ambient Occlusion and light passes go through Blender's Denoise
   node (OpenImageDenoise), guided by Cycles' denoising albedo and normal. Data passes and AOVs
   are never changed. `--no-denoise-passes` turns it off on the command line.
+- Documentation in `docs/`: getting started, rendering, passes and compositing, Steady Glass,
+  the queue, the command line, performance, how it works, troubleshooting and development.
+- A showcase scene (`docs/showcase/showcase.blend`, built by `tests/showcase_scene.py`) and a
+  benchmark script (`tests/showcase.py`) that times Cycles and DLSSR on it, plus
+  `scripts/make_graphics.py`, which builds the README graphics and benchmark tables from the
+  results.
+- The `LICENSE` file (GPL-3.0-or-later), included in the extension zip.
 
 ### Fixed
 
@@ -51,5 +60,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it, and a GitHub Actions workflow that builds every push and publishes releases from `v*`
   tags.
 
-[Unreleased]: https://github.com/afterlab/dlssr/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/afterlab/dlssr/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/afterlab/dlssr/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/afterlab/dlssr/releases/tag/v1.0.0
